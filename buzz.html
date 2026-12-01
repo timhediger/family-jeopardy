@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Jeopardy Buzzer</title>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;background:#000033;color:#fff;font-family:Inter,system-ui,sans-serif}
+  body{display:flex;flex-direction:column;align-items:center;padding:16px;min-height:100dvh}
+  h1{font-family:Anton,Impact,sans-serif;font-weight:400;color:#ffcc00;letter-spacing:2px;margin:6px 0 14px;font-size:30px;text-shadow:2px 2px 0 #000}
+  .card{width:100%;max-width:420px}
+  label{display:block;font-weight:600;margin:14px 0 6px}
+  input{width:100%;font:600 20px Inter;padding:12px;border-radius:10px;border:none;text-transform:none}
+  #code{text-transform:uppercase;letter-spacing:6px;text-align:center}
+  .teams{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .teams button{font:800 17px Inter;color:#fff;border:4px solid transparent;border-radius:12px;padding:16px 8px;cursor:pointer;opacity:.75}
+  .teams button.sel{opacity:1;border-color:#fff;box-shadow:0 0 14px rgba(255,255,255,.6)}
+  .go{margin-top:20px;width:100%;font:800 20px Inter;padding:14px;border-radius:12px;border:none;background:#ffcc00;color:#000}
+  .go:disabled{opacity:.4}
+  .msg{min-height:22px;margin-top:10px;color:#ffb3b3;text-align:center}
+  #play{display:none;flex:1;flex-direction:column;align-items:center;width:100%;max-width:520px}
+  .who{font-weight:800;font-size:18px;text-align:center}
+  .who small{display:block;font-weight:400;color:#bbc;font-size:13px;margin-top:2px}
+  #status{font:800 22px Inter;text-align:center;min-height:60px;margin:14px 0 8px;display:flex;align-items:center;justify-content:center}
+  #buzz{width:min(78vw,340px);height:min(78vw,340px);border-radius:50%;border:10px solid #222;font-family:Anton,Impact,sans-serif;font-size:56px;letter-spacing:3px;color:#fff;background:#444;box-shadow:0 12px 0 #111;transition:transform .05s,box-shadow .05s,background .15s;touch-action:manipulation;user-select:none}
+  #buzz.live{box-shadow:0 12px 0 #111,0 0 40px 10px rgba(255,255,255,.35)}
+  #buzz:active{transform:translateY(8px);box-shadow:0 4px 0 #111}
+  #buzz.locked{background:#555 !important;color:#999}
+  .result{font:800 26px Inter;text-align:center;margin-top:16px;min-height:34px}
+  .link{background:none;border:none;color:#99a;text-decoration:underline;font:14px Inter;margin-top:auto;padding:16px}
+  #conn{font-size:12px;color:#889;margin-top:4px}
+</style>
+</head>
+<body>
+<h1>JEOPARDY! BUZZER</h1>
+
+<div class="card" id="join">
+  <label for="code">Game code (on the shared screen)</label>
+  <input id="code" maxlength="6" autocomplete="off" autocapitalize="characters">
+  <label for="name">Your name</label>
+  <input id="name" maxlength="20" autocomplete="given-name">
+  <label>Your team</label>
+  <div class="teams" id="teams"><div style="grid-column:1/-1;color:#aab">Enter the game code to see the teams.</div></div>
+  <button class="go" id="goBtn" disabled>Join game</button>
+  <div class="msg" id="joinMsg"></div>
+</div>
+
+<div id="play">
+  <div class="who" id="who"></div>
+  <div id="status">Waiting for the host…</div>
+  <button id="buzz" class="locked">BUZZ</button>
+  <div class="result" id="result"></div>
+  <div id="conn"></div>
+  <button class="link" id="change">Change name or team</button>
+</div>
+
+<script type="module">
+import { connect, rankBuzzes, cleanCode, TEAM_COLORS } from "./buzz-net.js";
+
+const $ = (id) => document.getElementById(id);
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+};
+let pid = store.get("buzz-pid");
+if (!pid) { pid = Math.random().toString(36).slice(2, 10); store.set("buzz-pid", pid); }
+
+const net = await connect();
+if (!net) {
+  $("joinMsg").textContent = "The buzzer isn't set up yet — ask the host.";
+}
+
+let code = cleanCode(new URLSearchParams(location.search).get("g") || store.get("buzz-code"));
+let team = store.get("buzz-team") !== null ? +store.get("buzz-team") : null;
+$("code").value = code || "";
+$("name").value = store.get("buzz-name") || "";
+
+let teams = [], round = { id: 0, open: false, locked: {} }, ranked = [];
+let unTeams = null, unRound = null, unBuzz = null;
+let buzzedRound = -1, lockUntil = 0;
+
+/* ---------- join screen ---------- */
+function watchTeams() {
+  if (unTeams) unTeams();
+  teams = []; renderTeams();
+  if (!net || code.length < 4) return;
+  unTeams = net.listen("games/" + code + "/teams", (v) => {
+    teams = Array.isArray(v) ? v : (v ? Object.values(v) : []);
+    renderTeams(); renderWho();
+  });
+}
+function renderTeams() {
+  const box = $("teams");
+  if (!teams.length) {
+    box.innerHTML = "";
+    const d = document.createElement("div");
+    d.style.cssText = "grid-column:1/-1;color:#aab";
+    d.textContent = code.length >= 4 ? "Looking for game " + code + "… (check the code)" : "Enter the game code to see the teams.";
+    box.append(d);
+  } else {
+    box.replaceChildren(...teams.map((t, i) => {
+      const b = document.createElement("button");
+      b.textContent = t;
+      b.style.background = TEAM_COLORS[i % TEAM_COLORS.length];
+      b.className = i === team ? "sel" : "";
+      b.onclick = () => { team = i; renderTeams(); check(); };
+      return b;
+    }));
+  }
+  check();
+}
+function check() {
+  $("goBtn").disabled = !(net && teams.length && team !== null && team < teams.length && $("name").value.trim());
+}
+$("code").oninput = () => { code = cleanCode($("code").value); $("code").value = code; watchTeams(); };
+$("name").oninput = check;
+$("goBtn").onclick = enter;
+
+function enter() {
+  const name = $("name").value.trim().slice(0, 20);
+  store.set("buzz-name", name); store.set("buzz-code", code); store.set("buzz-team", String(team));
+  const G = "games/" + code;
+  net.set(G + "/players/" + pid, { name, team });
+  net.removeOnDisconnect(G + "/players/" + pid);
+  $("join").style.display = "none"; $("play").style.display = "flex";
+  renderWho();
+  if (unRound) unRound();
+  unRound = net.listen(G + "/round", (v) => {
+    const prevId = round.id;
+    round = v || { id: 0, open: false };
+    round.locked = round.locked || {};
+    if (round.id !== prevId) {
+      ranked = [];
+      if (unBuzz) unBuzz();
+      const id = round.id;
+      unBuzz = net.listen(G + "/buzzes/" + id, (b) => { if (id === round.id) { ranked = rankBuzzes(b); render(); } });
+    }
+    render();
+  });
+}
+$("change").onclick = () => {
+  if (net && code) net.remove("games/" + code + "/players/" + pid);
+  if (unRound) unRound(); if (unBuzz) unBuzz();
+  $("play").style.display = "none"; $("join").style.display = "block";
+};
+
+/* ---------- playing ---------- */
+function myName() { return store.get("buzz-name") || ""; }
+function renderWho() {
+  if (team === null) return;
+  const w = $("who");
+  w.textContent = myName() + " · " + (teams[team] || "Team " + (team + 1));
+  const s = document.createElement("small"); s.textContent = "Game " + code; w.append(s);
+  $("buzz").style.background = TEAM_COLORS[team % TEAM_COLORS.length];
+}
+
+function render() {
+  const b = $("buzz"), st = $("status"), res = $("result");
+  const lockedOut = !!round.locked[team];
+  const mine = ranked.findIndex((x) => x.team === team);
+  const live = round.open && !lockedOut && buzzedRound !== round.id && Date.now() >= lockUntil;
+  b.classList.toggle("live", live);
+  b.classList.toggle("locked", !round.open || lockedOut);
+  if (lockedOut) st.textContent = "Your team already answered this one";
+  else if (round.open) st.textContent = buzzedRound === round.id ? "Buzzed!" : "BUZZ NOW!";
+  else st.textContent = "Wait for the host…";
+  res.textContent = "";
+  res.style.color = "#fff";
+  if (ranked.length) {
+    if (mine === 0) { res.textContent = "🎉 Your team was FIRST!"; res.style.color = "#3bff7a"; }
+    else {
+      const f = ranked[0];
+      res.textContent = (teams[f.team] || "Team " + (f.team + 1)) + " was first (" + f.name + ")";
+      if (mine > 0) res.textContent += " · you're #" + (mine + 1);
+    }
+  }
+}
+
+function press(e) {
+  e.preventDefault();
+  if (!net || team === null) return;
+  if (!round.open) {
+    // like the show: buzzing early locks you out for a moment
+    lockUntil = Date.now() + 500;
+    $("status").textContent = "Too early! Wait for the host";
+    if (navigator.vibrate) navigator.vibrate(200);
+    setTimeout(render, 600);
+    return;
+  }
+  if (round.locked[team] || buzzedRound === round.id) return;
+  if (Date.now() < lockUntil) return;
+  buzzedRound = round.id;
+  net.push("games/" + code + "/buzzes/" + round.id, { team, name: myName(), pid, at: net.now() });
+  if (navigator.vibrate) navigator.vibrate(60);
+  render();
+}
+$("buzz").addEventListener("pointerdown", press);
+document.addEventListener("keydown", (e) => { if (e.key === " " && $("play").style.display === "flex") press(e); });
+
+watchTeams();
+// If they've joined this game before, skip straight to the buzzer.
+if (net && code && code === store.get("buzz-code") && team !== null && myName()) {
+  const t = setInterval(() => { if (teams.length) { clearInterval(t); if (team < teams.length) enter(); } }, 200);
+  setTimeout(() => clearInterval(t), 6000);
+}
+</script>
+</body>
+</html>

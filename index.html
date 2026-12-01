@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Family Game Night Jeopardy</title>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Libre+Baskerville:wght@700&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --blue:#060ce9; --blue-dark:#030a8c; --gold:#ffcc00; --ink:#fff; --bg:#000033;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:Inter,system-ui,sans-serif}
+  body{display:flex;flex-direction:column;height:100vh;overflow:hidden}
+  header{display:flex;align-items:center;gap:12px;padding:10px 16px;flex-wrap:wrap}
+  header h1{font-family:Anton,Impact,sans-serif;font-weight:400;letter-spacing:2px;margin:0;font-size:clamp(20px,3vw,34px);color:var(--gold);text-shadow:2px 2px 0 #000;flex:1}
+  .btn{background:#1a1f9e;color:#fff;border:2px solid #4a52ff;border-radius:8px;padding:8px 14px;font:600 14px Inter,sans-serif;cursor:pointer}
+  .btn:hover{background:#2a30c0}
+  .btn.gold{background:var(--gold);color:#000;border-color:#b38f00}
+  .btn.red{background:#9e1a1a;border-color:#ff4a4a}
+  .btn.green{background:#127a2c;border-color:#3bd16a}
+
+  #board{flex:1;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));grid-auto-rows:minmax(0,1fr);gap:6px;padding:6px 12px;background:#000;margin:0 12px;border-radius:6px;min-height:0}
+  .cat,.cell{background:var(--blue);display:flex;align-items:center;justify-content:center;text-align:center;border-radius:3px;min-width:0}
+  .cat{font-family:Anton,Impact,sans-serif;font-size:clamp(12px,1.9vw,26px);letter-spacing:1px;text-transform:uppercase;padding:8px 4px;text-shadow:2px 2px 0 #000;line-height:1.1;border-bottom:4px solid #000}
+  .cell{font-family:Anton,Impact,sans-serif;color:var(--gold);font-size:clamp(20px,4vw,56px);cursor:pointer;text-shadow:3px 3px 0 #000;transition:transform .1s,background .1s;user-select:none}
+  .cell:hover{background:#2228ff;transform:scale(1.03)}
+  .cell.used{background:var(--blue-dark);color:transparent;text-shadow:none;cursor:default;transform:none}
+
+  #scores{display:flex;gap:10px;padding:10px 12px 4px;flex-shrink:0;justify-content:center;flex-wrap:wrap}
+  .team{background:var(--blue);border:3px solid #000;border-radius:8px;flex:1;max-width:260px;min-width:120px;padding:8px 10px;text-align:center}
+  .team input{background:transparent;border:none;color:#fff;font:800 16px Inter,sans-serif;text-align:center;width:100%;text-transform:uppercase}
+  .team input:focus{outline:1px dashed var(--gold)}
+  .score{font-family:Anton,Impact,sans-serif;font-size:clamp(22px,3vw,40px);color:#fff}
+  .score.neg{color:#ff6b6b}
+  .adj{display:flex;gap:4px;justify-content:center;margin-top:4px}
+  .adj button{background:#000;color:#fff;border:1px solid #555;border-radius:4px;font:600 12px Inter;padding:3px 7px;cursor:pointer}
+
+  /* Clue overlay */
+  .overlay{position:fixed;inset:0;background:var(--blue);display:none;flex-direction:column;align-items:center;justify-content:safe center;padding:3vh 4vw;z-index:10;text-align:center;overflow-y:auto}
+  .overlay.show{display:flex}
+  .ov-meta{font:800 clamp(14px,2vw,22px) Inter,sans-serif;color:var(--gold);letter-spacing:2px;text-transform:uppercase;margin-bottom:2vh}
+  .ov-clue{font-family:'Libre Baskerville',Georgia,serif;font-size:clamp(24px,4.6vw,64px);line-height:1.3;text-transform:uppercase;text-shadow:3px 3px 0 #000;max-width:1200px}
+  .ov-answer{margin-top:3vh;font:800 clamp(20px,3.4vw,44px) Inter,sans-serif;color:var(--gold);text-shadow:2px 2px 0 #000;min-height:1.3em}
+  .ov-controls{margin-top:4vh;display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+  .ov-award{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:12px}
+  .dd-title{font-family:Anton,Impact,sans-serif;font-size:clamp(48px,11vw,150px);color:var(--gold);text-shadow:5px 5px 0 #000;animation:pop .6s ease}
+  @keyframes pop{0%{transform:scale(.2) rotate(-10deg);opacity:0}100%{transform:scale(1);opacity:1}}
+  .wager{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;margin-top:1.2vh;font:600 18px Inter}
+  .wager input,.wager select{font:600 18px Inter;padding:6px 10px;border-radius:6px;border:none;width:140px}
+  .timer{position:absolute;top:16px;right:20px;font:800 28px Inter;color:var(--gold)}
+
+  /* Editor */
+  #editor{position:fixed;inset:0;background:#0b0f3a;z-index:20;display:none;overflow:auto;padding:16px}
+  #editor.show{display:block}
+  #editor h2{font-family:Anton,Impact,sans-serif;font-weight:400;color:var(--gold);letter-spacing:1px;margin:0 0 6px}
+  .ed-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
+  .ed-cat{background:#141a6b;border-radius:8px;padding:10px}
+  .ed-cat input.catname{width:100%;font:800 16px Inter;padding:6px;border-radius:4px;border:none;margin-bottom:8px;text-transform:uppercase}
+  .ed-row{display:grid;grid-template-columns:46px 1fr;gap:6px;margin-bottom:8px;align-items:start}
+  .ed-row .v{color:var(--gold);font:800 15px Inter;padding-top:6px}
+  .ed-row textarea,.ed-row input{width:100%;font:13px Inter;padding:5px;border-radius:4px;border:none;resize:vertical}
+  .ed-row textarea{min-height:44px}
+  .ed-final{background:#3a2a00;border-radius:8px;padding:10px;margin-top:14px}
+  .ed-final input,.ed-final textarea{width:100%;font:14px Inter;padding:6px;border-radius:4px;border:none;margin-bottom:6px}
+  .ed-bar{display:flex;gap:8px;flex-wrap:wrap;position:sticky;top:-16px;background:#0b0f3a;padding:10px 0;z-index:2}
+  .note{color:#aab;font-size:13px;margin:4px 0 10px}
+  #jsonBox{width:100%;min-height:140px;font:12px monospace;border-radius:6px;margin-top:10px;display:none}
+
+  /* Modal */
+  .modal{position:fixed;inset:0;background:rgba(0,0,0,.7);display:none;align-items:center;justify-content:center;z-index:30}
+  .modal.show{display:flex}
+  .modal .box{background:#141a6b;border:2px solid var(--gold);border-radius:10px;padding:20px;max-width:420px;text-align:center}
+  .modal p{margin:0 0 14px;font-size:16px}
+  /* Buzzers */
+  .plist{font-size:11px;color:#cfd3ff;margin-top:4px;min-height:13px;line-height:1.3;overflow-wrap:anywhere}
+  #buzzArea{margin-top:2vh;min-height:20px}
+  .bz-row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;align-items:center}
+  .bz-status{font:800 clamp(16px,2.2vw,26px) Inter,sans-serif;letter-spacing:1px}
+  .bz-open{color:#3bff7a;animation:pulse 1s infinite}
+  @keyframes pulse{50%{opacity:.45}}
+  .bz-first{display:inline-block;margin-top:10px;background:#fff;color:#000;border-radius:10px;padding:8px 22px;font:800 clamp(22px,3.4vw,44px) Inter,sans-serif;animation:pop .35s ease}
+  .bz-list{margin-top:6px;font:600 15px Inter,sans-serif;color:#dde}
+  .award-hl{box-shadow:0 0 0 4px #fff,0 0 18px 6px var(--gold)}
+  .bz-code{font-family:Anton,Impact,sans-serif;font-size:clamp(60px,12vw,140px);color:var(--gold);letter-spacing:10px;text-shadow:4px 4px 0 #000}
+  #joinPanel .box{max-width:720px;width:92vw}
+  #joinPanel .team-join{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:12px 0}
+  #joinPanel .team-join div{background:var(--blue);border-radius:8px;padding:8px 12px;min-width:140px;font-size:14px}
+  footer{text-align:center;color:#778;font-size:12px;padding:2px 0 6px;flex-shrink:0}
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">FAMILY GAME NIGHT JEOPARDY!</h1>
+  <button class="btn" id="roundBtn">Double Jeopardy ▶</button>
+  <button class="btn gold" id="finalBtn">Final Jeopardy</button>
+  <button class="btn" id="editBtn">✎ Edit Board</button>
+  <button class="btn" id="newGameBtn">↻ New Game</button>
+  <button class="btn" id="fsBtn">⛶ Full Screen</button>
+</header>
+
+<div id="board"></div>
+<div id="scores"></div>
+<footer>Click a dollar value to reveal a clue · Space = show answer · Esc = back to board · Click team names to rename</footer>
+
+<!-- Clue overlay -->
+<div class="overlay" id="overlay">
+  <div class="timer" id="timer"></div>
+  <div id="ovBody"></div>
+</div>
+
+<!-- Editor -->
+<div id="editor">
+  <div class="ed-bar">
+    <button class="btn green" id="saveEd">✓ Save &amp; Play</button>
+    <button class="btn" id="cancelEd">Cancel</button>
+    <button class="btn" id="copyJson">Copy board as text (backup)</button>
+    <button class="btn" id="loadJsonBtn">Paste backup…</button>
+    <button class="btn red" id="resetSample">Restore sample questions</button>
+  </div>
+  <h2>EDIT YOUR BOARD — JEOPARDY ROUND</h2>
+  <p class="note">Type each clue the way Jeopardy does — as a statement — and the answer players should give. Edits are saved in this browser. To move a board to another device, use "Copy board as text" and paste it there.</p>
+  <textarea id="jsonBox" placeholder="Paste a copied board here, then click Load"></textarea>
+  <div id="jsonLoadRow" style="display:none;margin-top:6px"><button class="btn gold" id="loadJson">Load pasted board</button></div>
+  <div class="ed-grid" id="edGrid"></div>
+  <h2 style="margin-top:22px">DOUBLE JEOPARDY ROUND</h2>
+  <div class="ed-grid" id="edGrid2"></div>
+  <div class="ed-final">
+    <h2>FINAL JEOPARDY</h2>
+    <input id="edFinalCat" placeholder="Category">
+    <textarea id="edFinalClue" placeholder="Clue"></textarea>
+    <input id="edFinalAns" placeholder="Answer">
+  </div>
+  <div class="ed-final" style="background:#141a6b">
+    <h2>SETTINGS</h2>
+    <label>Number of teams: <select id="edTeams"><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></label>
+    &nbsp;&nbsp;
+    <label>Daily Doubles — Jeopardy: <select id="edDD"><option>0</option><option>1</option><option>2</option><option>3</option></select></label>
+    &nbsp;&nbsp;
+    <label>Double Jeopardy: <select id="edDD2"><option>0</option><option>1</option><option>2</option><option>3</option></select></label>
+    &nbsp;&nbsp;
+    <label>Clue timer (seconds, 0 = off): <input id="edTimer" type="number" min="0" max="120" style="width:70px"></label>
+  </div>
+</div>
+
+<!-- Buzzer join panel -->
+<div class="modal" id="joinPanel"><div class="box">
+  <div style="font:800 18px Inter;letter-spacing:2px;color:#fff">GRAB YOUR PHONE AND GO TO</div>
+  <div id="joinUrl" style="font:800 clamp(16px,2.6vw,28px) Inter;color:var(--gold);margin:8px 0;overflow-wrap:anywhere"></div>
+  <div style="font:600 16px Inter">Game code</div>
+  <div class="bz-code" id="joinCode"></div>
+  <div class="team-join" id="joinTeams"></div>
+  <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
+    <button class="btn" id="copyJoin">Copy link (to paste in the call chat)</button>
+    <button class="btn" id="newCode">New code</button>
+    <button class="btn gold" id="closeJoin">Done</button>
+  </div>
+</div></div>
+
+<!-- Simple confirm modal -->
+<div class="modal" id="modal"><div class="box"><p id="modalMsg"></p><div style="display:flex;gap:10px;justify-content:center"><button class="btn green" id="modalYes">Yes</button><button class="btn" id="modalNo">Cancel</button></div></div></div>
+
+<script>
+const VALUES=[200,400,600,800,1000];
+const SAMPLE={
+  categories:[
+    {name:"Animal Kingdom",clues:[
+      ["This largest land animal can weigh more than 6 tons","African elephant"],
+      ["A group of these black birds is called a \"murder\"","Crows"],
+      ["This ocean giant is the largest animal known to have ever lived","Blue whale"],
+      ["An octopus has this many hearts","Three"],
+      ["Koalas eat leaves almost entirely from this type of tree","Eucalyptus"]]},
+    {name:"U.S. Geography",clues:[
+      ["The largest U.S. state by area","Alaska"],
+      ["Mount Rushmore is carved into the Black Hills of this state","South Dakota"],
+      ["This river carved the Grand Canyon","Colorado River"],
+      ["The only Great Lake located entirely within the United States","Lake Michigan"],
+      ["The capital city of Pennsylvania","Harrisburg"]]},
+    {name:"Food & Drink",clues:[
+      ["The main ingredient in guacamole","Avocado"],
+      ["This Pennsylvania town calls itself \"The Sweetest Place on Earth\"","Hershey"],
+      ["Italian phrase for pasta cooked \"to the tooth\"","Al dente"],
+      ["Harvested from crocus flowers, it's the world's most expensive spice by weight","Saffron"],
+      ["A Reuben has corned beef, Swiss cheese, Russian dressing & this fermented cabbage","Sauerkraut"]]},
+    {name:"Movies & TV",clues:[
+      ["Dorothy's little dog in \"The Wizard of Oz\"","Toto"],
+      ["In this 1993 film, cloned dinosaurs roam Isla Nublar","Jurassic Park"],
+      ["The friends on this sitcom hang out at the Central Perk coffee house","Friends"],
+      ["In \"Back to the Future,\" Doc Brown turns this car into a time machine","DeLorean"],
+      ["Released in 1937, it was Disney's first full-length animated feature","Snow White and the Seven Dwarfs"]]},
+    {name:"Science",clues:[
+      ["It's the closest star to Earth","The Sun"],
+      ["Because of the iron oxide on its surface, it's called the Red Planet","Mars"],
+      ["Made of carbon, it's the hardest natural substance","Diamond"],
+      ["Plants take in this gas from the air during photosynthesis","Carbon dioxide"],
+      ["The element with the chemical symbol Fe","Iron"]]},
+    {name:"Sports",clues:[
+      ["The number of players a baseball team has on the field on defense","Nine"],
+      ["Philadelphia's NFL team","Eagles"],
+      ["In tennis, a score of zero","Love"],
+      ["The Stanley Cup is awarded in this sport","Hockey"],
+      ["This footrace covers 26.2 miles","Marathon"]]}
+  ],
+  categories2:[
+    {name:"World Capitals",clues:[
+      ["The capital of Japan","Tokyo"],
+      ["The capital of Canada","Ottawa"],
+      ["Not Sydney, but this planned city is Australia's capital","Canberra"],
+      ["The capital of Turkey","Ankara"],
+      ["The capital of New Zealand","Wellington"]]},
+    {name:"U.S. Presidents",clues:[
+      ["The first President of the United States","George Washington"],
+      ["His portrait is on the $5 bill","Abraham Lincoln"],
+      ["The only president elected to more than two terms","Franklin D. Roosevelt"],
+      ["The only U.S. president born in Pennsylvania","James Buchanan"],
+      ["The teddy bear is named after this president","Theodore Roosevelt"]]},
+    {name:"Music",clues:[
+      ["The number of keys on a standard piano","88"],
+      ["John, Paul, George & Ringo made up this Liverpool band","The Beatles"],
+      ["He composed the \"Moonlight\" Sonata and kept composing after losing his hearing","Ludwig van Beethoven"],
+      ["This Austrian composed the opera \"The Magic Flute\"","Wolfgang Amadeus Mozart"],
+      ["The musical term for gradually getting louder","Crescendo"]]},
+    {name:"Inventions",clues:[
+      ["In 1876 he received the first U.S. patent for the telephone","Alexander Graham Bell"],
+      ["The Wright brothers made their first powered flights in 1903 in this state","North Carolina"],
+      ["This Philadelphian invented the lightning rod","Benjamin Franklin"],
+      ["Thomas Edison was nicknamed \"The Wizard of\" this New Jersey place","Menlo Park"],
+      ["Johannes Gutenberg is famous for this machine that used movable type","Printing press"]]},
+    {name:"Literature",clues:[
+      ["The pen name of the author of \"The Adventures of Tom Sawyer\"","Mark Twain"],
+      ["This boy wizard attends Hogwarts School","Harry Potter"],
+      ["Shakespeare's Prince of Denmark","Hamlet"],
+      ["She wrote \"Pride and Prejudice\"","Jane Austen"],
+      ["In \"Moby-Dick,\" this captain hunts the white whale","Captain Ahab"]]},
+    {name:"The Human Body",clues:[
+      ["The body's largest organ, it covers you from head to toe","Skin"],
+      ["The number of bones in the adult human body","206"],
+      ["These blood cells carry oxygen around the body","Red blood cells"],
+      ["The largest organ inside the body","Liver"],
+      ["The smallest bone in the body, the stapes, is found here","The ear"]]}
+  ],
+  final:{cat:"Pennsylvania History",clue:"Originally called the State House, this Philadelphia building is where both the Declaration of Independence and the U.S. Constitution were signed",ans:"Independence Hall"},
+  settings:{teams:4,dd:1,dd2:2,timer:0}
+};
+const STORE_KEY="fgn-jeopardy-v1";
+let data, state;
+
+function clone(o){return JSON.parse(JSON.stringify(o))}
+function load(){
+  try{const s=localStorage.getItem(STORE_KEY); if(s){const p=JSON.parse(s); if(p.data&&p.state){data=normData(p.data);state=p.state;normState();return}}}catch(e){}
+  data=clone(SAMPLE); newState();
+}
+// boards saved before Double Jeopardy existed get the sample round 2
+function normData(d){
+  if(!Array.isArray(d.categories2)||d.categories2.length!==6)d.categories2=clone(SAMPLE.categories2);
+  d.settings=d.settings||{};
+  if(d.settings.dd2==null)d.settings.dd2=2;
+  return d;
+}
+function normState(){
+  if(!state.round)state.round=1;
+  if(!state.dd2)state.dd2=pickDD(data.settings.dd2);
+}
+const R=()=>state.round===2?2:1;
+const cats=()=>R()===2?data.categories2:data.categories;
+const vals=()=>VALUES.map(v=>v*R());
+const ukey=k=>R()===2?"2:"+k:k;
+const ddList=()=>R()===2?state.dd2:state.dd;
+function pickDD(n){
+  // one per category at most, never the top row (as on the show)
+  const dd=[],pool=[];
+  for(let c=0;c<6;c++)for(let r=1;r<5;r++)pool.push(c+"-"+r);
+  while(dd.length<n&&pool.length){const k=pool.splice(Math.floor(Math.random()*pool.length),1)[0];
+    if(!dd.some(x=>x.split("-")[0]===k.split("-")[0]))dd.push(k);}
+  return dd;
+}
+function persist(){try{localStorage.setItem(STORE_KEY,JSON.stringify({data,state}))}catch(e){}}
+function newState(keepTeams){
+  const n=data.settings.teams;
+  const old=keepTeams&&state?state.teams:[];
+  const teams=[];for(let i=0;i<n;i++)teams.push({name:(old[i]&&old[i].name)||("Team "+(i+1)),score:0});
+  state={used:{},dd:pickDD(data.settings.dd),dd2:pickDD(data.settings.dd2),round:1,teams};
+}
+
+/* ---------- Board ---------- */
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
+function renderBoard(){
+  const b=document.getElementById("board");let h="";
+  cats().forEach(c=>h+=`<div class="cat">${esc(c.name)}</div>`);
+  for(let r=0;r<5;r++)for(let c=0;c<6;c++){
+    const k=c+"-"+r,u=state.used[ukey(k)];
+    h+=`<div class="cell${u?" used":""}" data-k="${k}">${u?"":"$"+vals()[r]}</div>`;
+  }
+  b.innerHTML=h;
+  document.getElementById("title").textContent=R()===2?"DOUBLE JEOPARDY!":"FAMILY GAME NIGHT JEOPARDY!";
+  document.getElementById("roundBtn").textContent=R()===2?"◀ Jeopardy round":"Double Jeopardy ▶";
+  b.querySelectorAll(".cell:not(.used)").forEach(el=>el.onclick=()=>openClue(el.dataset.k));
+}
+function renderScores(){
+  const s=document.getElementById("scores");
+  const TC=["#e53935","#43a047","#fb8c00","#8e24aa","#00acc1","#d81b60"];
+  s.innerHTML=state.teams.map((t,i)=>`<div class="team" style="border-top:6px solid ${TC[i%TC.length]}">
+    <input value="${esc(t.name)}" data-i="${i}" aria-label="Team name">
+    <div class="score${t.score<0?" neg":""}">${t.score<0?"-":""}$${Math.abs(t.score).toLocaleString()}</div>
+    <div class="adj"><button data-i="${i}" data-d="-200">−200</button><button data-i="${i}" data-d="200">+200</button></div>
+    <div class="plist" data-i="${i}"></div>
+  </div>`).join("");
+  s.querySelectorAll("input").forEach(inp=>inp.onchange=()=>{state.teams[inp.dataset.i].name=inp.value||"Team";persist();window.buzz&&window.buzz.teamsChanged()});
+  s.querySelectorAll(".adj button").forEach(btn=>btn.onclick=()=>{state.teams[btn.dataset.i].score+=+btn.dataset.d;persist();renderScores()});
+  window.buzz&&window.buzz.teamsChanged();
+}
+function getTeamNames(){return state.teams.map(t=>t.name)}
+
+/* ---------- Clue flow ---------- */
+let cur=null,timerId=null;
+const ov=document.getElementById("overlay"),ovBody=document.getElementById("ovBody");
+function openClue(k){
+  const [c,r]=k.split("-").map(Number);
+  const [clue,ans]=cats()[c].clues[r];
+  cur={k,c,r,clue,ans,value:vals()[r],dd:ddList().includes(k),revealed:false,awarded:{}};
+  ov.classList.add("show");
+  if(cur.dd)showDD();else showClue();
+}
+function showDD(){
+  const floor=1000*R(),max=Math.max(floor,...state.teams.map(t=>t.score));
+  ovBody.innerHTML=`<div class="dd-title">DAILY DOUBLE!</div>
+   <div class="ov-meta">${esc(cats()[cur.c].name)}</div>
+   <div class="wager">Team: <select id="ddTeam">${state.teams.map((t,i)=>`<option value="${i}">${esc(t.name)}</option>`).join("")}</select>
+   Wager: $<input type="number" id="ddWager" min="5" max="${max}" value="${cur.value}"></div>
+   <div class="ov-meta" style="margin-top:10px;font-size:14px;color:#ccd">Max wager: $${max.toLocaleString()} (your score, or $${floor.toLocaleString()} if lower)</div>
+   <div class="ov-controls"><button class="btn gold" id="ddGo">Show the clue</button><button class="btn" onclick="closeClue(false)">Back</button></div>`;
+  document.getElementById("ddGo").onclick=()=>{
+    const ti=+document.getElementById("ddTeam").value;
+    const teamMax=Math.max(floor,state.teams[ti].score);
+    let w=Math.round(+document.getElementById("ddWager").value||0);
+    w=Math.min(Math.max(w,5),teamMax);
+    cur.ddTeam=ti;cur.value=w;showClue();
+  };
+}
+function showClue(){
+  const award=cur.dd
+    ? `<button class="btn green" data-t="${cur.ddTeam}" data-s="1">${esc(state.teams[cur.ddTeam].name)} correct (+$${cur.value})</button>
+       <button class="btn red" data-t="${cur.ddTeam}" data-s="-1">${esc(state.teams[cur.ddTeam].name)} wrong (−$${cur.value})</button>`
+    : state.teams.map((t,i)=>`<button class="btn green" data-t="${i}" data-s="1">${esc(t.name)} ✓</button><button class="btn red" data-t="${i}" data-s="-1">${esc(t.name)} ✗</button>`).join("");
+  ovBody.innerHTML=`<div class="ov-meta">${esc(cats()[cur.c].name)} — $${cur.value.toLocaleString()}${cur.dd?" (Daily Double)":""}</div>
+    <div class="ov-clue">${esc(cur.clue)}</div>
+    <div class="ov-answer" id="ans"></div>
+    <div class="ov-controls"><button class="btn gold" id="revealBtn">Show answer (Space)</button>
+      <button class="btn" onclick="closeClue(true)">Back to board (Esc)</button></div>
+    <div id="buzzArea"></div>
+    <div class="ov-award" id="award">${award}</div>`;
+  document.getElementById("revealBtn").onclick=reveal;
+  if(!cur.dd&&window.buzz)window.buzz.attach(document.getElementById("buzzArea"),cats()[cur.c].name+" $"+cur.value);
+  ovBody.querySelectorAll("#award button").forEach(b=>b.onclick=()=>{
+    const t=+b.dataset.t,s=+b.dataset.s;
+    if(cur.awarded[t]===s){state.teams[t].score-=s*cur.value;delete cur.awarded[t];b.style.outline="";}
+    else{ if(cur.awarded[t])state.teams[t].score-=cur.awarded[t]*cur.value;
+      cur.awarded[t]=s;state.teams[t].score+=s*cur.value;
+      ovBody.querySelectorAll(`#award button[data-t="${t}"]`).forEach(x=>x.style.outline="");
+      b.style.outline="3px solid #fff";}
+    if(window.buzz&&cur.awarded[t]===-1)window.buzz.markWrong(t);
+    if(window.buzz&&cur.awarded[t]===1)window.buzz.close();
+    persist();renderScores();
+  });
+  startTimer();
+}
+function reveal(){if(!cur)return;cur.revealed=true;document.getElementById("ans").textContent="What is… "+cur.ans+"?";stopTimer()}
+function closeClue(markUsed){
+  stopTimer();window.buzz&&window.buzz.close();
+  const wasClue=cur&&markUsed;
+  if(wasClue){state.used[ukey(cur.k)]=true;persist();renderBoard()}
+  cur=null;ov.classList.remove("show");
+  // round 1 cleared: announce Double Jeopardy
+  if(wasClue&&R()===1){let all=true;for(let c=0;c<6;c++)for(let r=0;r<5;r++)if(!state.used[c+"-"+r])all=false;if(all)setRound(2)}
+}
+function startTimer(){
+  stopTimer();const secs=+data.settings.timer||0;const el=document.getElementById("timer");
+  if(!secs){el.textContent="";return}
+  let left=secs;el.textContent=left;
+  timerId=setInterval(()=>{left--;el.textContent=left>0?left:"⏰ TIME!";if(left<=0)stopTimer(true)},1000);
+}
+function stopTimer(keep){clearInterval(timerId);timerId=null;if(!keep)document.getElementById("timer").textContent=""}
+
+/* ---------- Rounds ---------- */
+function setRound(n){
+  state.round=n;persist();renderBoard();
+  if(n!==2)return;
+  ov.classList.add("show");stopTimer();
+  ovBody.innerHTML=`<div class="dd-title" style="font-size:clamp(48px,10vw,140px)">DOUBLE JEOPARDY!</div>
+    <div class="ov-meta" style="font-size:clamp(18px,2.6vw,30px);color:#fff">Dollar values double · ${state.dd2.length} Daily Double${state.dd2.length===1?"":"s"} hidden on the board</div>
+    <div class="ov-controls"><button class="btn gold" onclick="closeClue(false)">Let's play!</button></div>`;
+}
+
+/* ---------- Final Jeopardy ---------- */
+function openFinal(){
+  const f=data.final;window.buzz&&window.buzz.close();
+  ov.classList.add("show");stopTimer();
+  ovBody.innerHTML=`<div class="dd-title" style="font-size:clamp(40px,8vw,110px)">FINAL JEOPARDY!</div>
+   <div class="ov-meta" style="font-size:clamp(20px,3vw,36px)">Category: ${esc(f.cat)}</div>
+   <p style="font-size:18px">Everyone writes down a wager (up to their score) before seeing the clue.</p>
+   <div class="ov-controls"><button class="btn gold" id="fShow">Show the clue</button><button class="btn" onclick="closeClue(false)">Back</button></div>`;
+  document.getElementById("fShow").onclick=()=>{
+    ovBody.innerHTML=`<div class="ov-meta">Final Jeopardy — ${esc(f.cat)}</div>
+     <div class="ov-clue">${esc(f.clue)}</div>
+     <div class="ov-answer" id="ans"></div>
+     <div class="ov-controls"><button class="btn gold" id="fRev">Show answer</button></div>
+     <div id="fScore" style="margin-top:2vh;display:none">
+      ${state.teams.map((t,i)=>`<div class="wager"><b style="min-width:140px">${esc(t.name)}</b> wager $<input type="number" min="0" id="fw${i}" value="0">
+        <select id="fr${i}"><option value="1">Correct</option><option value="-1">Wrong</option></select></div>`).join("")}
+      <div class="ov-controls"><button class="btn green" id="fApply">Apply &amp; show winner</button></div></div>`;
+    data.settings.timer>0&&(()=>{cur={};startTimer();cur=null})();
+    document.getElementById("fRev").onclick=()=>{stopTimer();document.getElementById("ans").textContent="What is… "+f.ans+"?";document.getElementById("fScore").style.display="block";ovBody.querySelector(".ov-clue").style.fontSize="clamp(16px,2.4vw,30px)";document.getElementById("fRev").style.display="none"};
+    document.getElementById("fApply").onclick=()=>{
+      state.teams.forEach((t,i)=>{const w=Math.max(0,Math.min(+document.getElementById("fw"+i).value||0,Math.max(t.score,0)));t.score+=w*(+document.getElementById("fr"+i).value)});
+      persist();renderScores();
+      const top=Math.max(...state.teams.map(t=>t.score));
+      const winners=state.teams.filter(t=>t.score===top).map(t=>t.name);
+      ovBody.innerHTML=`<div class="dd-title" style="font-size:clamp(36px,7vw,100px)">🏆 ${esc(winners.join(" & "))} ${winners.length>1?"TIE!":"WINS!"}</div>
+        <div style="margin-top:3vh">${state.teams.slice().sort((a,b)=>b.score-a.score).map(t=>`<div class="ov-meta" style="color:#fff">${esc(t.name)}: $${t.score.toLocaleString()}</div>`).join("")}</div>
+        <div class="ov-controls"><button class="btn" onclick="closeClue(false)">Back to board</button></div>`;
+    };
+  };
+}
+
+/* ---------- Editor ---------- */
+const ed=document.getElementById("editor");
+function openEditor(){
+  const grid=(list,rd)=>list.map((c,ci)=>`<div class="ed-cat">
+    <input class="catname" data-rd="${rd}" data-c="${ci}" value="${esc(c.name)}">
+    ${c.clues.map((q,ri)=>`<div class="ed-row"><div class="v">$${VALUES[ri]*rd}</div><div>
+      <textarea data-rd="${rd}" data-c="${ci}" data-r="${ri}" data-f="0" placeholder="Clue">${esc(q[0])}</textarea>
+      <input data-rd="${rd}" data-c="${ci}" data-r="${ri}" data-f="1" placeholder="Answer" value="${esc(q[1])}"></div></div>`).join("")}
+  </div>`).join("");
+  document.getElementById("edGrid").innerHTML=grid(data.categories,1);
+  document.getElementById("edGrid2").innerHTML=grid(data.categories2,2);
+  document.getElementById("edFinalCat").value=data.final.cat;
+  document.getElementById("edFinalClue").value=data.final.clue;
+  document.getElementById("edFinalAns").value=data.final.ans;
+  document.getElementById("edTeams").value=data.settings.teams;
+  document.getElementById("edDD").value=data.settings.dd;
+  document.getElementById("edDD2").value=data.settings.dd2;
+  document.getElementById("edTimer").value=data.settings.timer;
+  document.getElementById("jsonBox").style.display="none";document.getElementById("jsonLoadRow").style.display="none";
+  ed.classList.add("show");ed.scrollTop=0;
+}
+function readEditor(){
+  const d=clone(data);
+  const L=i=>i.dataset.rd==="2"?d.categories2:d.categories;
+  ed.querySelectorAll("input.catname").forEach(i=>L(i)[i.dataset.c].name=i.value);
+  ed.querySelectorAll("[data-f]").forEach(i=>L(i)[i.dataset.c].clues[i.dataset.r][i.dataset.f]=i.value);
+  d.final={cat:document.getElementById("edFinalCat").value,clue:document.getElementById("edFinalClue").value,ans:document.getElementById("edFinalAns").value};
+  d.settings={teams:+document.getElementById("edTeams").value,dd:+document.getElementById("edDD").value,dd2:+document.getElementById("edDD2").value,timer:Math.max(0,+document.getElementById("edTimer").value||0)};
+  return d;
+}
+document.getElementById("saveEd").onclick=()=>{
+  const d=readEditor();const ddChanged=d.settings.dd!==data.settings.dd||d.settings.dd2!==data.settings.dd2;const teamsChanged=d.settings.teams!==data.settings.teams;
+  data=d;
+  if(teamsChanged){const old=state.teams;state.teams=[];for(let i=0;i<data.settings.teams;i++)state.teams.push(old[i]||{name:"Team "+(i+1),score:0})}
+  if(ddChanged){state.dd=pickDD(data.settings.dd);state.dd2=pickDD(data.settings.dd2)}
+  persist();renderBoard();renderScores();ed.classList.remove("show");
+};
+document.getElementById("cancelEd").onclick=()=>ed.classList.remove("show");
+document.getElementById("copyJson").onclick=async e=>{
+  const txt=JSON.stringify(readEditor());const box=document.getElementById("jsonBox");
+  try{await navigator.clipboard.writeText(txt);e.target.textContent="✓ Copied!";setTimeout(()=>e.target.textContent="Copy board as text (backup)",2000)}
+  catch(err){box.style.display="block";box.value=txt;box.select();e.target.textContent="Select & copy the text below"}
+};
+document.getElementById("loadJsonBtn").onclick=()=>{const box=document.getElementById("jsonBox");box.style.display="block";box.value="";box.focus();document.getElementById("jsonLoadRow").style.display="block"};
+document.getElementById("loadJson").onclick=()=>{
+  try{const d=JSON.parse(document.getElementById("jsonBox").value);
+    if(!d.categories||d.categories.length!==6)throw 0;data=normData(d);newState(true);persist();renderBoard();renderScores();openEditor();}
+  catch(e){document.getElementById("jsonBox").value="";document.getElementById("jsonBox").placeholder="That didn't look like a copied board — try pasting again."}
+};
+document.getElementById("resetSample").onclick=()=>ask("Replace all your categories and clues with the sample questions?",()=>{data=clone(SAMPLE);newState(true);persist();renderBoard();renderScores();openEditor()});
+
+/* ---------- Misc ---------- */
+function ask(msg,yes){const m=document.getElementById("modal");document.getElementById("modalMsg").textContent=msg;m.classList.add("show");
+  document.getElementById("modalYes").onclick=()=>{m.classList.remove("show");yes()};document.getElementById("modalNo").onclick=()=>m.classList.remove("show")}
+document.getElementById("newGameBtn").onclick=()=>ask("Start a new game? Scores reset, all clues come back and play starts again in the first round (team names are kept).",()=>{newState(true);persist();renderBoard();renderScores()});
+document.getElementById("editBtn").onclick=openEditor;
+document.getElementById("finalBtn").onclick=openFinal;
+document.getElementById("roundBtn").onclick=()=>setRound(R()===2?1:2);
+document.getElementById("fsBtn").onclick=()=>{try{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen().catch(()=>{})}catch(e){}};
+document.addEventListener("keydown",e=>{
+  if(ed.classList.contains("show")||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return;
+  if(!ov.classList.contains("show"))return;
+  if(e.key===" "&&cur&&document.getElementById("ans")){e.preventDefault();reveal()}
+  if(e.key==="Escape")closeClue(!!(cur&&document.getElementById("ans")));
+});
+
+load();renderBoard();renderScores();
+</script>
+<script type="module" src="buzzer-host.js"></script>
+</body>
+</html>
